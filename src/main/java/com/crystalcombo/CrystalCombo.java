@@ -36,10 +36,12 @@ public class CrystalCombo implements ClientModInitializer {
     private static final int COMBO_TICKS = 60;
     private static final float MIN_HEALTH = 8.0f;
     private static final double REACH = 4.5;
+    private static final int ACTION_DELAY = 2; // Atraso em ticks (2 = 0.10s, aumente para 3 ou 4 se ainda estiver rápido)
 
     private static boolean enabled = true;
     private static PlayerEntity target;
     private static int ticksLeft;
+    private static int delayTimer = 0;
     private static int originalSlot = -1;
     private static KeyBinding toggleKey;
 
@@ -61,6 +63,7 @@ public class CrystalCombo implements ClientModInitializer {
                 if (target == null) originalSlot = player.getInventory().getSelectedSlot();
                 target = victim;
                 ticksLeft = COMBO_TICKS;
+                delayTimer = 1;
             }
             return ActionResult.PASS;
         });
@@ -84,16 +87,25 @@ public class CrystalCombo implements ClientModInitializer {
             stop(mc);
             return;
         }
-        step(mc, p);
+
+        if (delayTimer > 0) {
+            delayTimer--;
+            return;
+        }
+
+        if (step(mc, p)) {
+            delayTimer = ACTION_DELAY;
+        }
     }
 
     private static void stop(MinecraftClient mc) {
         if (mc.player != null && originalSlot >= 0) mc.player.getInventory().setSelectedSlot(originalSlot);
         target = null;
         originalSlot = -1;
+        delayTimer = 0;
     }
 
-    private static void step(MinecraftClient mc, ClientPlayerEntity p) {
+    private static boolean step(MinecraftClient mc, ClientPlayerEntity p) {
         World w = mc.world;
         BlockPos base = target.getBlockPos();
 
@@ -101,33 +113,38 @@ public class CrystalCombo implements ClientModInitializer {
         for (Direction d : Direction.Type.HORIZONTAL) sides.add(base.offset(d));
         sides.sort(Comparator.comparingDouble((BlockPos b) -> -Vec3d.ofCenter(b).squaredDistanceTo(p.getEyePos())));
 
+        // 1. Estoura cristais existentes
         Box area = new Box(base).expand(4);
         for (EndCrystalEntity c : w.getEntitiesByClass(EndCrystalEntity.class, area,
-                e -> p.squaredDistanceTo(e) <= REACH * REACH)) {
+                e -> p.squaredDistanceTo(e) <= REACH * REACH && e.age >= 1)) {
             mc.interactionManager.attackEntity(p, c);
             p.swingHand(Hand.MAIN_HAND);
-            return;
+            return true;
         }
 
+        // 2. Coloca cristal em cima de obsidiana já posicionada
         for (BlockPos o : sides) {
             if (w.getBlockState(o).isOf(Blocks.OBSIDIAN)
                     && w.getBlockState(o.up()).isAir()
                     && w.getBlockState(o.up(2)).isAir()
                     && inReach(p, o)
                     && useOnTop(mc, p, Items.END_CRYSTAL, o)) {
-                return;
+                return true;
             }
         }
 
+        // 3. Coloca obsidiana ao lado do alvo
         for (BlockPos o : sides) {
             BlockPos below = o.down();
             if (w.getBlockState(o).isAir()
                     && w.getBlockState(below).isSideSolidFullSquare(w, below, Direction.UP)
                     && inReach(p, o)
                     && useOnTop(mc, p, Items.OBSIDIAN, below)) {
-                return;
+                return true;
             }
         }
+
+        return false;
     }
 
     private static boolean inReach(ClientPlayerEntity p, BlockPos b) {
