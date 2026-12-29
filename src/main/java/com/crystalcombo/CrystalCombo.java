@@ -99,7 +99,7 @@ public class CrystalCombo implements ClientModInitializer {
 
         List<BlockPos> sides = new ArrayList<>();
         for (Direction d : Direction.Type.HORIZONTAL) sides.add(base.offset(d));
-        sides.sort(Comparator.comparingDouble((BlockPos b) -> -Vec3d.ofCenter(b).squaredDistanceTo(p.getPos())));
+        sides.sort(Comparator.comparingDouble((BlockPos b) -> -Vec3d.ofCenter(b).squaredDistanceTo(p.getEyePos())));
 
         Box area = new Box(base).expand(4);
         for (EndCrystalEntity c : w.getEntitiesByClass(EndCrystalEntity.class, area,
