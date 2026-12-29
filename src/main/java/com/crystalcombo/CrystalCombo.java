@@ -150,3 +150,5 @@ public class CrystalCombo implements ClientModInitializer {
             return true;
         }
         return false;
+    }
+}
